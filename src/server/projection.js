@@ -11,6 +11,7 @@ import {
 	bucketsAdd,
 	bucketsReplace,
 	messageRoute,
+	routeOfProviderModel,
 	routeKey,
 	usageOf,
 	compactEvent,
@@ -23,6 +24,7 @@ const TURN_RETENTION = 200;
 function initialState() {
 	return {
 		totals: zeroBuckets(),
+		route: null,
 		byRoute: {},
 		byTime: {},
 		last: null,
@@ -77,6 +79,20 @@ function appendBuffer(state, compact) {
 }
 
 /**
+ * The route an event names: a settled message source, or the request metadata
+ * that precedes an attempt.
+ *
+ * A retried attempt carries neither, so callers fall back to the route they
+ * recorded last; without that fallback its usage would land on the empty route.
+ */
+function observedRoute(event) {
+	if (event?.type === 'assistant/message') return messageRoute(event.data?.message);
+	if (event?.type === 'request/context') return routeOfProviderModel(event.data);
+	if (event?.type === 'request/header') return routeOfProviderModel(event.data?.header?.config);
+	return null;
+}
+
+/**
  * Fold one usage sample into the session totals and the route partition.
  *
  * This is the official `tokenUsageProjectionDefinition` rule — a new sample for
@@ -90,10 +106,10 @@ function applySample(state, event) {
 	const step = event.data?.step;
 	if (typeof turn !== 'number' || typeof step !== 'number') return state;
 	const buckets = bucketsFrom(sample);
-	const route = event.type === 'assistant/message' ? messageRoute(event.data.message) : null;
+	const route = observedRoute(event);
 	const previous =
 		state.last !== null && state.last.turn === turn && state.last.step === step ? state.last : null;
-	const nextRoute = route ?? previous?.route ?? null;
+	const nextRoute = route ?? previous?.route ?? state.route ?? null;
 	const time = timeBucket(event.time);
 	if (
 		previous !== null &&
@@ -125,11 +141,14 @@ function applySample(state, event) {
 }
 
 /** Use the official fold for each attempt, preserving its model attribution. */
-function turnBucketsByRoute(events) {
+function turnBucketsByRoute(events, fallbackRoute) {
 	let byRoute = {};
 	let byTime = {};
 	let attempt = [];
+	let route = fallbackRoute;
 	for (const event of events) {
+		const seen = observedRoute(event);
+		if (seen !== null) route = seen;
 		if (event.type === 'step/start' || event.type === 'llm/retry-started') attempt = [];
 		if (
 			event.type === 'assistant/message' ||
@@ -148,7 +167,7 @@ function turnBucketsByRoute(events) {
 			{ type: 'turn/end', data: { turn: 1 } },
 		]);
 		if (aggregate !== undefined) {
-			const key = routeKey(aggregate.routes?.[0]);
+			const key = routeKey(aggregate.routes?.[0] ?? route);
 			byRoute = shiftByRoute(byRoute, key, recoverBuckets(aggregate).buckets, 1);
 			const settlement =
 				attempt.findLast((item) => item.type === 'assistant/message') ??
@@ -173,7 +192,7 @@ function settleTurn(state, event) {
 	const entry = {
 		totalTokens: aggregate.totalTokens,
 		tokens: buckets,
-		...turnBucketsByRoute(state.buffer),
+		...turnBucketsByRoute(state.buffer, state.route),
 		recovered,
 	};
 	return {
@@ -191,6 +210,8 @@ function settleTurn(state, event) {
  */
 function applyToState(state, event) {
 	const type = typeof event?.type === 'string' ? event.type : '';
+	const seen = observedRoute(event);
+	const base = seen === null ? state : { ...state, route: seen };
 
 	// A side thread or a forked subagent writes the inherited transcript into its
 	// own log, and then closes the seed with `session/end-seed`. Those turns were
@@ -201,12 +222,12 @@ function applyToState(state, event) {
 	if (type === 'turn/start') {
 		const turn = typeof event.data?.turn === 'number' ? event.data.turn : null;
 		const compact = compactEvent(event);
-		return { ...state, buffer: compact === null ? [] : [compact], bufferTurn: turn };
+		return { ...base, buffer: compact === null ? [] : [compact], bufferTurn: turn };
 	}
 
-	if (type === 'turn/end') return settleTurn(appendBuffer(state, compactEvent(event)), event);
+	if (type === 'turn/end') return settleTurn(appendBuffer(base, compactEvent(event)), event);
 
-	const sampled = applySample(appendBuffer(state, compactEvent(event)), event);
+	const sampled = applySample(appendBuffer(base, compactEvent(event)), event);
 
 	// A retry invalidates the provisional sample of the same attempt.
 	if (type === 'llm/retry-started') {
@@ -236,7 +257,7 @@ export function createCostUsageProjection(readResolvedConfig = readConfig, holid
 	const views = new WeakMap();
 	return {
 		key: PROJECTION_KEY,
-		stateVersion: 5,
+		stateVersion: 6,
 		stateSchema,
 		init: () => initialState(),
 		apply: (state, event) => {
@@ -259,6 +280,7 @@ export function createCostUsageProjection(readResolvedConfig = readConfig, holid
 				if (cached !== undefined && cached.signature === signature) return cached.view;
 				const accounting = {
 					totals: state.totals,
+					route: state.route ?? null,
 					byRoute: state.byRoute,
 					byTime: state.byTime,
 					calendars,

@@ -35,6 +35,7 @@ const turnRecordSchema = z
 export const stateSchema = z
 	.object({
 		totals: bucketSchema,
+		route: routeSchema.nullable().default(null),
 		byRoute: z.record(z.string(), bucketSchema),
 		byTime: byTimeSchema,
 		last: lastSlotSchema.nullable(),
@@ -101,6 +102,7 @@ const wireTurnSchema = z
 		routes: z.array(wireRouteSchema),
 		tokens: wireTokensSchema,
 		bucketMicros: wireTokensSchema,
+		unpricedTokens: int,
 		priced: z.boolean(),
 		recovered: z.boolean(),
 	})
@@ -112,6 +114,7 @@ export const viewSchema = z
 		accounting: z
 			.object({
 				totals: bucketSchema,
+				route: routeSchema.nullable(),
 				byRoute: z.record(z.string(), bucketSchema),
 				byTime: byTimeSchema,
 				calendars: calendarsSchema,

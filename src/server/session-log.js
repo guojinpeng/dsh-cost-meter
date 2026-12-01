@@ -282,14 +282,18 @@ export function createSessionLogs({ root, cacheDir, definitions = [], onError = 
 		}
 	}
 
-	/** True when the entry holds a usable state for every folded definition. */
-	function entryUsable(entry) {
-		if (entry === null || entry.version !== CACHE_VERSION) return false;
+	/**
+	 * True when the entry holds a usable state for every folded definition.
+	 * @param entry - parsed cache file.
+	 * @param allowOlder - accept a state written by an older definition version.
+	 */
+	function entryUsable(entry, allowOlder = false) {
+		if (entry === null || (entry.version !== CACHE_VERSION && !allowOlder)) return false;
 		if (entry.states === null || typeof entry.states !== 'object') return false;
 		for (const { name, definition } of definitions) {
 			const stored = entry.states[name];
 			if (stored === null || typeof stored !== 'object') return false;
-			if (stored.stateVersion !== (definition.stateVersion ?? null)) return false;
+			if (!allowOlder && stored.stateVersion !== (definition.stateVersion ?? null)) return false;
 			if (definition.stateSchema !== undefined && !definition.stateSchema.safeParse(stored.state).success)
 				return false;
 		}
@@ -386,11 +390,41 @@ export function createSessionLogs({ root, cacheDir, definitions = [], onError = 
 		return { states, title };
 	}
 
+	/**
+	 * The cached states of sessions whose log is gone.
+	 *
+	 * A deleted session keeps its cost state on disk, so its spend stays counted
+	 * after the runtime drops the log.
+	 * @param knownIds - ids the runtime still reports; those fold from their log.
+	 * @returns one entry per usable cache file of an unknown id.
+	 */
+	function listCached(knownIds) {
+		if (cacheDir === undefined || definitions.length === 0) return [];
+		let names;
+		try {
+			names = readdirSync(cacheDir);
+		} catch {
+			return [];
+		}
+		const result = [];
+		for (const name of names) {
+			if (!name.endsWith('.json')) continue;
+			const id = name.slice(0, -'.json'.length);
+			if (knownIds.has(id) || cachePath(id) === null) continue;
+			const entry = readCache(join(cacheDir, name));
+			// A deleted session has no log left to fold again, so its older state is
+			// better than none: only the shape has to match.
+			if (!entryUsable(entry, true)) continue;
+			result.push({ id, states: unpackStates(entry), title: entry.title });
+		}
+		return result;
+	}
+
 	/** The last logged title of one session, when the log holds one. */
 	async function titleOf(location) {
 		const folded = await fold(location, TITLE_ONLY);
 		return folded === null ? undefined : folded.title;
 	}
 
-	return { locate, stampOf, fold, foldCached, titleOf };
+	return { locate, stampOf, fold, foldCached, listCached, titleOf };
 }

@@ -187,6 +187,45 @@ test('a folded session is cached until its log or its definition changes', async
 	assert.equal(await fresh.foldCached('session-cached', location, stamp), null);
 });
 
+test('a deleted session keeps its cached state available', async () => {
+	const root = makeHome();
+	makeSession(root, 'session-gone', {
+		'session.v1.jsonl': Buffer.from(JSON.stringify(message('deepseek', 'v3.2')) + '\n'),
+	});
+	const cacheDir = mkdtempSync(join(tmpdir(), 'dsh-cost-cache-'));
+	const definitions = [{ name: 'cost', definition: tally() }];
+	const logs = createSessionLogs({ root, cacheDir, definitions });
+	const location = logs.locate().get('session-gone');
+	await logs.foldCached('session-gone', location, logs.stampOf(location));
+	// With the log gone the runtime reports no session, so only the cache can
+	// still account for the spend.
+	assert.deepEqual(logs.listCached(new Set()), [
+		{ id: 'session-gone', states: { cost: { count: 1 } }, title: undefined },
+	]);
+	assert.deepEqual(logs.listCached(new Set(['session-gone'])), []);
+	// A state written before a definition version bump is still usable: a deleted
+	// session has no log left to fold again.
+	const older = createSessionLogs({
+		root,
+		cacheDir,
+		definitions: [{ name: 'cost', definition: { ...tally(), stateVersion: 2 } }],
+	});
+	assert.deepEqual(older.listCached(new Set()), [
+		{ id: 'session-gone', states: { cost: { count: 1 } }, title: undefined },
+	]);
+	// A state whose shape no longer matches the schema is ignored.
+	const invalid = createSessionLogs({
+		root,
+		cacheDir,
+		definitions: [
+			{ name: 'cost', definition: { ...tally(), stateSchema: { safeParse: () => ({ success: false }) } } },
+		],
+	});
+	assert.deepEqual(invalid.listCached(new Set()), []);
+	// Without a cache directory there is nothing to enumerate.
+	assert.deepEqual(createSessionLogs({ root }).listCached(new Set()), []);
+});
+
 test('an appended log is folded from its new frames only', async () => {
 	const root = makeHome();
 	const first = frame([message('deepseek', 'v3.2')]);

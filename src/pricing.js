@@ -197,6 +197,7 @@ export function buildCostView(accounting, config) {
 			routes: priced.routes,
 			tokens: wireTokens(entry.tokens),
 			bucketMicros: priced.bucketMicros,
+			unpricedTokens: priced.unpricedTokens,
 			priced: priced.unpricedTokens === 0,
 			recovered: entry.recovered,
 		};

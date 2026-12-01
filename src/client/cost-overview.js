@@ -40,7 +40,8 @@ function shortMoneyText(text, withDecimal) {
 
 /** Beijing date and time of an instant, without a locale dependency. */
 function beijingTime(value, withTime = false) {
-	const date = new Date((value ?? 0) + 8 * 3600000);
+	if (!Number.isFinite(value)) return '';
+	const date = new Date(value + 8 * 3600000);
 	if (!Number.isFinite(date.getTime())) return '';
 	const iso = date.toISOString();
 	return withTime ? iso.slice(0, 10) + ' ' + iso.slice(11, 16) : iso.slice(0, 10);
@@ -1113,15 +1114,19 @@ export function createCostOverviewPage(react, store) {
 				h(
 					'div',
 					{ key: 'rows', className: 'gdcc_ovSessions' },
-					data.sessions.map((session) =>
-						h(
-							open === null ? 'div' : 'button',
+					data.sessions.map((session) => {
+						// A deleted session has no log to open, so its row is static.
+						const target = open === null || session.deleted === true ? null : open;
+						const meta = [beijingTime(session.createdAt), session.routes.join(', ')];
+						if (session.deleted === true) meta.push(t('sessionDeleted'));
+						return h(
+							target === null ? 'div' : 'button',
 							{
 								key: session.id,
-								type: open === null ? undefined : 'button',
+								type: target === null ? undefined : 'button',
 								className: 'gdcc_ovSessionRow',
-								title: open === null ? undefined : t('sessionOpenHint'),
-								onClick: open === null ? undefined : () => open(session.id),
+								title: target === null ? undefined : t('sessionOpenHint'),
+								onClick: target === null ? undefined : () => open(session.id),
 							},
 							[
 								h('div', { key: 'main', className: 'gdcc_ovSessionMain' }, [
@@ -1133,8 +1138,7 @@ export function createCostOverviewPage(react, store) {
 									h(
 										'span',
 										{ key: 'meta', className: 'gdcc_ovMuted' },
-										beijingTime(session.createdAt) +
-											(session.routes.length > 0 ? ' · ' + session.routes.join(', ') : ''),
+										meta.filter((part) => part !== '').join(' · '),
 									),
 								]),
 								h(
@@ -1143,8 +1147,8 @@ export function createCostOverviewPage(react, store) {
 									money(session.totalMicros),
 								),
 							],
-						),
-					),
+						);
+					}),
 				),
 			]);
 		}

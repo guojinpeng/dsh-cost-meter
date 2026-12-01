@@ -292,7 +292,10 @@ export function createCostChips(react, useCostView, dialogs) {
 		if (!Number.isSafeInteger(turnNo) || turnNo < 1) return null;
 		const entry = view.turns === undefined ? undefined : view.turns[String(turnNo)];
 		if (entry === undefined) return null;
-		const label = entry.priced
+		// A turn with some priced and some unpriced tokens shows the known amount;
+		// the panel names the part that has no rate.
+		const known = entry.priced || entry.micros > 0;
+		const label = known
 			? entry.amounts
 				? formatAmounts(entry.amounts, true, view.currency)
 				: formatChipMoney(entry.micros, view.currency, view.cnyPerUsd)
@@ -318,9 +321,11 @@ export function createCostChips(react, useCostView, dialogs) {
 						panelRef: dialog.panelRef,
 						pos: dialog.pos,
 						title: t('turnTitle'),
-						value: entry.amounts
-							? formatAmounts(entry.amounts, false, view.currency)
-							: formatMoney(entry.micros, view.currency, view.cnyPerUsd),
+						value: known
+							? entry.amounts
+								? formatAmounts(entry.amounts, false, view.currency)
+								: formatMoney(entry.micros, view.currency, view.cnyPerUsd)
+							: t('noPricing'),
 						icon: CostIcon,
 						children: turnChildren(entry, t),
 					})

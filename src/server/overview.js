@@ -49,6 +49,8 @@ async function statesOf(sessionQuery, definition, { cache, liveStateOf, logs }) 
 	for (const id of live) cache.delete(id);
 	const entries = [];
 	const titles = new Map();
+	const known = new Set();
+	for (const record of records) if (record?.header?.id) known.add(record.header.id);
 	for (const record of records) {
 		const header = headerOf(record);
 		if (header === null) continue;
@@ -83,7 +85,31 @@ async function statesOf(sessionQuery, definition, { cache, liveStateOf, logs }) 
 		entries.push({ header, state: entry.state });
 		if (typeof entry.title === 'string') titles.set(header.id, entry.title);
 	}
+	// A deleted session keeps its cost state in the cache: the log is gone, but
+	// the money was spent, so the range keeps counting it.
+	for (const kept of logs.listCached(known)) {
+		const state = kept.states?.cost;
+		if (state === undefined) continue;
+		entries.push({ header: deletedHeader(kept.id, state), state });
+		if (typeof kept.title === 'string') titles.set(kept.id, kept.title);
+	}
 	return { entries, titles };
+}
+
+/** A header for a cache-only session: its first billed day stands in for the creation time. */
+function deletedHeader(id, state) {
+	const days = Object.values(state?.byTime ?? {})
+		.flatMap((times) => Object.keys(times))
+		.map((key) => key.slice(0, 10))
+		.filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day))
+		.sort();
+	const createdAt = days.length === 0 ? Number.NaN : Date.parse(days[0] + 'T00:00:00+08:00');
+	return {
+		id,
+		createdAt: Number.isFinite(createdAt) ? createdAt : null,
+		parentSession: null,
+		deleted: true,
+	};
 }
 
 /** Replay a session's events through the host query service. */

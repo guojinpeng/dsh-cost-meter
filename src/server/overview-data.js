@@ -219,6 +219,7 @@ export function sessionRows(entries, config, start, end = null, calendars = {}) 
 			id: header.id,
 			createdAt: header.createdAt,
 			parentSession: header.parentSession ?? null,
+			deleted: header.deleted === true,
 			totalMicros: view.totalMicros,
 			totalTokens: view.totalTokens,
 			tokens: view.tokens,

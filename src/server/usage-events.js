@@ -67,6 +67,14 @@ export function messageRoute(message) {
 	return { provider, model };
 }
 
+/** The route a request metadata event names, when both halves are non-empty. */
+export function routeOfProviderModel(value) {
+	const provider = typeof value?.provider === 'string' ? value.provider : '';
+	const model = typeof value?.model === 'string' ? value.model : '';
+	if (provider === '' || model === '') return null;
+	return { provider, model };
+}
+
 /** A stable key for a route. */
 export function routeKey(route) {
 	return route === null || route === undefined ? '' : `${route.provider}/${route.model}`;

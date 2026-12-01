@@ -508,21 +508,77 @@ test('unknown models stay unpriced and become priced after configuration', () =>
 	assert.equal(projection.wire.view(state).unpricedTokens, 0);
 });
 
-test('retry usage without model attribution stays unpriced', () => {
+test('retry usage is billed to the route the step settled on', () => {
+	const stream = [{ type: 'chunk', chunk: { type: 'usage', usage } }];
+	const events = turn(
+		...step(1, 'a'),
+		event('step/start', { step: 2 }),
+		event('assistant/attempt', { step: 2, stream }),
+		event('llm/retry', { step: 2 }),
+		event('llm/retry-started', { step: 2 }),
+		event('assistant/message', { step: 2, usage, message: { source: { provider: 'p', model: 'a' } } }),
+		event('step/end', { step: 2 }),
+	);
+	const { view } = project(events, { currency: 'USD', cnyPerUsd: 7.2, pricing: { 'p/a': rate(1) } });
+	assert.equal(view.totalTokens, 600);
+	assert.equal(view.totalMicros, 600, 'the billed retry is priced, not dropped');
+	assert.equal(view.turns['1'].micros, 600);
+	assert.equal(view.unpricedTokens, 0);
+});
+
+test('a retried attempt with no route anywhere keeps its usage unpriced', () => {
 	const stream = [{ type: 'chunk', chunk: { type: 'usage', usage } }];
 	const events = turn(
 		event('step/start', { step: 1 }),
 		event('assistant/attempt', { step: 1, stream }),
 		event('llm/retry', { step: 1 }),
 		event('llm/retry-started', { step: 1 }),
-		event('assistant/message', { step: 1, usage, message: { source: { provider: 'p', model: 'a' } } }),
 		event('step/end', { step: 1 }),
 	);
 	const { view } = project(events, { currency: 'USD', cnyPerUsd: 7.2, pricing: { 'p/a': rate(1) } });
-	assert.equal(view.totalTokens, 400);
-	assert.equal(view.totalMicros, 200);
-	assert.equal(view.turns['1'].micros, 200);
+	assert.equal(view.totalTokens, 200);
 	assert.equal(view.unpricedTokens, 200);
+	// The official fold rejects a turn whose only attempt was retried away.
+	assert.equal(view.skippedTurns, 1);
+	assert.equal(view.turns['1'], undefined);
+});
+
+test('a failed attempt takes its route from the request metadata', () => {
+	const stream = [{ type: 'chunk', chunk: { type: 'usage', usage } }];
+	const config = { currency: 'USD', cnyPerUsd: 7.2, pricing: { 'p/a': rate(1) } };
+	for (const context of [
+		event('request/context', { provider: 'p', model: 'a' }),
+		event('request/header', { header: { config: { provider: 'p', model: 'a' } } }),
+	]) {
+		const events = turn(
+			context,
+			event('step/start', { step: 1 }),
+			event('assistant/attempt', { step: 1, stream }),
+			event('llm/retry', { step: 1 }),
+			event('llm/retry-started', { step: 1 }),
+			event('step/end', { step: 1 }),
+		);
+		const { view } = project(events, config);
+		assert.equal(view.unpricedTokens, 0, context.type + ' attributes the attempt');
+		assert.equal(view.totalMicros, 200);
+		assert.deepEqual(view.routes.map((route) => route.route), ['p/a']);
+	}
+});
+
+test('a route seen in an earlier turn attributes a later bare attempt', () => {
+	const stream = [{ type: 'chunk', chunk: { type: 'usage', usage } }];
+	const events = [
+		...turn(...step(1, 'a')),
+		event('turn/start', { turn: 2 }),
+		event('step/start', { turn: 2, step: 1 }),
+		event('assistant/attempt', { turn: 2, step: 1, stream }),
+		event('step/end', { turn: 2, step: 1 }),
+		event('turn/end', { turn: 2 }),
+	];
+	const { view } = project(events, { currency: 'USD', cnyPerUsd: 7.2, pricing: { 'p/a': rate(1) } });
+	assert.equal(view.totalTokens, 400);
+	assert.equal(view.unpricedTokens, 0);
+	assert.equal(view.turns['2'].micros, 200);
 });
 
 test('missing cache split is recovered consistently', () => {
