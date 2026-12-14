@@ -49,7 +49,9 @@ function fakeFetcher() {
 		calls,
 		fetcher: (url) => {
 			calls.push(url);
-			return new Promise((resolve) => releases.push(() => resolve({ ok: true, json: async () => ({}) })));
+			return new Promise((resolve) =>
+				releases.push(() => resolve({ ok: true, text: async () => '{}' })),
+			);
 		},
 		release() {
 			for (const done of releases.splice(0)) done();
@@ -62,13 +64,13 @@ const configSnapshot = (overrides) => ({
 	revision: 1,
 });
 
-test('a fixed interval warms all five preset ranges in parallel', async () => {
+test('a fixed interval warms every preset range in parallel', async () => {
 	const store = fakeStore(configSnapshot());
 	const timers = fakeTimers();
 	const net = fakeFetcher();
 	const prefetcher = createOverviewPrefetcher(store, { fetcher: net.fetcher, timers });
 
-	assert.equal(net.calls.length, 5, 'one request per range');
+	assert.equal(net.calls.length, OVERVIEW_RANGES.length, 'one request per range');
 	for (const range of OVERVIEW_RANGES)
 		assert.ok(net.calls.includes(`/guojinpeng/dsh-cost-meter/overview?days=${range}&refresh=1`), range);
 	assert.equal(timers.active().length, 1);
@@ -87,12 +89,12 @@ test('a tick skips a batch that is still running, then loads again', async () =>
 	const prefetcher = createOverviewPrefetcher(store, { fetcher: net.fetcher, timers });
 
 	timers.active()[0].fn();
-	assert.equal(net.calls.length, 5, 'the running batch is not repeated');
+	assert.equal(net.calls.length, OVERVIEW_RANGES.length, 'the running batch is not repeated');
 
 	net.release();
 	await settle();
 	timers.active()[0].fn();
-	assert.equal(net.calls.length, 10, 'the next tick starts a new batch');
+	assert.equal(net.calls.length, OVERVIEW_RANGES.length * 2, 'the next tick starts a new batch');
 	net.release();
 	await settle();
 	prefetcher.dispose();
@@ -107,18 +109,18 @@ test('an interval or revision change reloads, and the switch stops the timer', a
 	await settle();
 
 	store.publish(configSnapshot({ autoRefreshMinutes: 15 }));
-	assert.equal(net.calls.length, 10, 'a new interval reloads once');
+	assert.equal(net.calls.length, OVERVIEW_RANGES.length * 2, 'a new interval reloads once');
 	assert.equal(timers.active().length, 1);
 	assert.equal(timers.active()[0].delay, 15 * 60000);
 
 	net.release();
 	await settle();
 	store.publish({ ...configSnapshot({ autoRefreshMinutes: 15 }), revision: 2 });
-	assert.equal(net.calls.length, 15, 'a saved configuration reloads once');
+	assert.equal(net.calls.length, OVERVIEW_RANGES.length * 3, 'a saved configuration reloads once');
 
 	store.publish(configSnapshot({ autoRefreshCost: false, autoRefreshMinutes: 15 }));
 	assert.equal(timers.active().length, 0, 'the switch off clears the timer');
-	assert.equal(net.calls.length, 15, 'the switch off sends nothing');
+	assert.equal(net.calls.length, OVERVIEW_RANGES.length * 3, 'the switch off sends nothing');
 	net.release();
 	await settle();
 	prefetcher.dispose();
@@ -144,7 +146,7 @@ test('the prefetcher loads the configuration before it starts', async () => {
 	const net = fakeFetcher();
 	const prefetcher = createOverviewPrefetcher(store, { fetcher: net.fetcher, timers });
 	await settle();
-	assert.equal(net.calls.length, 5, 'the first batch starts once the configuration arrives');
+	assert.equal(net.calls.length, OVERVIEW_RANGES.length, 'the first batch starts once the configuration arrives');
 	net.release();
 	await settle();
 	prefetcher.dispose();
@@ -160,7 +162,7 @@ test('dispose stops the cadence and ignores later configuration changes', async 
 	prefetcher.dispose();
 	assert.equal(timers.active().length, 0);
 	store.publish({ ...configSnapshot({ autoRefreshMinutes: 30 }), revision: 3 });
-	assert.equal(net.calls.length, 5);
+	assert.equal(net.calls.length, OVERVIEW_RANGES.length);
 	assert.equal(timers.active().length, 0);
 });
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.9
+
+- 费用统计新增“本周”“本月”两个范围按钮，位置在“今天”之后。本周从本周一 00:00（北京时间）起算，本月从当月 1 日起算，都统计到当前时刻；定时预取与右上角“刷新”一并覆盖这两个范围。
+- 适配 DSH 0.3.0：宿主移除了 `connection.requestRejection`（升级指南 v0.2.2-rc.2），配置接口与费用统计接口过去在 handler 首行调用它，进入即抛错，WebServer 随即返回 400 且没有响应体，页面显示“统计失败：Failed to execute 'json' on 'Response': Unexpected end of JSON input”。两个接口不再自行做准入检查，改由 WebServer 按路由的 `auth` 处理（默认 `required`，未认证请求在进入 handler 之前就被拒绝）。
+- 费用统计请求先读 `text()` 再解析 JSON：空响应体或纯文本错误体现在报出 HTTP 状态码，不再是 JSON 解析异常。
+- 宿主版本要求改由 `engines.dsh` 声明：`>=0.3.0-rc.1`。原先 5 条 `@deepseek-ai/dsh-*` 的 peer 依赖删除。写成 `>=0.3.0` 会把预发布版 0.3.0-rc.1 判成不兼容——0.3.0 尚未发布，运行时是它的 rc。
+
 ## 0.4.8
 
 - 修复被重试中断的请求把用量记到空路由、整轮显示“未配置单价”：被重试掉的尝试没有 message，官方折叠不给它路由，插件过去只在 `assistant/message` 取路由，空路由没有单价就使整轮的 `priced` 为 false。计费投影现在记录最近一次已知路由（来自 `assistant/message`、`request/context`、`request/header` 的 `config`），无路由的样本与轮次分桶都回退到它。projection 状态版本 5→6，旧缓存自动失效重算。

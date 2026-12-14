@@ -1,0 +1,1 @@
+![The session cost pill in the composer and the usage page](preview.en.svg)

@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Usage & Cost",
-    "description": "Cost estimates for DSH sessions and turns, in the official DSH style. Syncs prices, keeps custom model rates, and applies peak/off-peak pricing."
+    "description": "Cost estimates for DSH sessions and turns, in the official DSH style. Syncs prices, keeps custom model rates, and applies peak/off-peak pricing.",
+    "detail": "docs/DETAIL.md"
   }
 }

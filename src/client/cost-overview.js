@@ -189,7 +189,7 @@ export function createCostOverviewPage(react, store) {
 			]),
 		]);
 
-		const rangeLabel = (id) => t(id === 'all' ? 'rangeAll' : id === 'today' ? 'rangeToday' : 'range' + id);
+		const rangeLabel = (id) => t(`range${id.charAt(0).toUpperCase()}${id.slice(1)}`);
 		const pickDate = (key) => (event) => {
 			const value = event.target.value;
 			const next = { ...custom, [key]: value };

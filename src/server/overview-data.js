@@ -1,6 +1,9 @@
 import { buildCostView, tokensOf } from '../pricing.js';
 
-/** Selectable ranges: today, 7, 30, 90 days, or everything. */
+/** Selectable ranges, in display order. */
+export const RANGE_IDS = ['today', 'week', 'month', '7', '30', '90', 'all'];
+
+/** Day counts of the fixed-length ranges; week and month start at a calendar boundary. */
 export const RANGE_DAYS = { today: 1, '7': 7, '30': 30, '90': 90, all: 0 };
 
 /** Clock windows, in the order the projection records them. */
@@ -31,12 +34,25 @@ export function shiftDate(date, days) {
 	return new Date(time).toISOString().slice(0, 10);
 }
 
+/** True for a selectable range id. */
+export function isRange(range) {
+	return RANGE_IDS.includes(range);
+}
+
+/** Monday as 0 of a YYYY-MM-DD date. */
+function weekdayOf(date) {
+	return (new Date(Date.parse(date + 'T00:00:00Z')).getUTCDay() + 6) % 7;
+}
+
 /** First Beijing date of a range, or null for the whole history. */
 export function rangeStart(range, now = Date.now()) {
+	if (!isRange(range)) return undefined;
+	const today = beijingDate(now);
+	if (range === 'week') return shiftDate(today, -weekdayOf(today));
+	if (range === 'month') return today.slice(0, 8) + '01';
 	const days = RANGE_DAYS[range];
-	if (days === undefined) return undefined;
 	if (days === 0) return null;
-	return shiftDate(beijingDate(now), -(days - 1));
+	return shiftDate(today, -(days - 1));
 }
 
 /** Amount of days a range covers; the whole history reports its observed days. */

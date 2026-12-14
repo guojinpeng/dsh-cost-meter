@@ -2,46 +2,19 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
 import { test, after } from 'node:test';
 import { Readable } from 'node:stream';
-import { execSync } from 'node:child_process';
 import { buildCostView } from '../src/pricing.js';
 import * as identity from '../src/identity.js';
 import { createUseCostView } from '../src/client/cost-view.js';
 import { createCostDialog } from '../src/client/cost-dialog.js';
 import { createCostChips } from '../src/client/cost-chips.js';
 
-// Resolve peers from the installed DSH without changing the user's profile.
-const runtime =
-	process.env.DSH_RUNTIME_ROOT ??
-	join(execSync('npm root -g', { encoding: 'utf8' }).trim(), '@deepseek-ai', 'dsh');
-const require = createRequire(pathToFileURL(join(runtime, 'package.json')));
 const home = mkdtempSync(join(tmpdir(), 'dsh-cost-meter-test-'));
 const previousHome = process.env.DSH_HOME;
 process.env.DSH_HOME = home;
 const host = await import('../src/index.js');
 const configStore = await import('../src/server/config-store.js');
-const { HostConnectionService } = await import(
-	pathToFileURL(require.resolve('@deepseek-ai/dsh-client-connection'))
-);
-// The host fence is used as is; requestRejection delegates to admit() in recent
-// host versions, so the stand-in carries the state that admit() reads.
-const connection = {
-	trustedHosts: ['dsh.local:3000'],
-	browserAuth: {
-		isAuthenticated: (req) => req.headers.cookie === 'test-session',
-		authenticateApi: () => undefined,
-	},
-	owner: { get: () => undefined },
-	disposed: false,
-	browserPeer: { id: 'test-peer' },
-	peers: new Map(),
-	requestRejection: HostConnectionService.prototype.requestRejection,
-	admit: HostConnectionService.prototype.admit,
-	isTrusted: HostConnectionService.prototype.isTrusted,
-};
 after(() => {
 	if (previousHome === undefined) delete process.env.DSH_HOME;
 	else process.env.DSH_HOME = previousHome;
@@ -304,7 +277,7 @@ test('configuration GET displays local prices while history discovery is still r
 		url: '/guojinpeng/dsh-cost-meter/config',
 	});
 	let payload;
-	await host.createConfigHandler(connection, {
+	await host.createConfigHandler({
 		config: async () => {
 			throw new Error('GET must not wait for history');
 		},
@@ -324,7 +297,7 @@ test('configuration GET displays local prices while history discovery is still r
 
 test('one handler serializes concurrent writes and rejects the stale revision', async () => {
 	let config = { cnyPerUsd: 7, showDockChip: true, showTurnChip: true, pricing: { 'p/a': rate(2) } };
-	const handler = host.createConfigHandler(connection, {
+	const handler = host.createConfigHandler({
 		config: async () => config,
 		list: () => ['p/a'],
 		save: (value) => {
@@ -378,7 +351,6 @@ test('price sync accepts only the configured source and never fetches an arbitra
 	};
 	const calls = [];
 	const handler = host.createConfigHandler(
-		connection,
 		{
 			config: async () => config,
 			list: () => ['p/a'],
@@ -438,7 +410,6 @@ test('a staged price sync previews the draft and saves nothing', async () => {
 	let saves = 0;
 	const priced = [];
 	const handler = host.createConfigHandler(
-		connection,
 		{
 			config: async () => config,
 			list: () => ['p/a'],
@@ -616,7 +587,6 @@ async function request(
 	Object.assign(req, { method, headers, url, socket: { remoteAddress } });
 	let status, payload;
 	await host.createConfigHandler(
-		connection,
 		{
 			config: async () => saved,
 			list: () => ['p/a'],
@@ -635,7 +605,7 @@ async function request(
 	});
 	return { status, payload };
 }
-test('authenticated remote config works; cross-origin and non-JSON writes fail', async () => {
+test('authenticated config round-trips; non-JSON and malformed writes fail', async () => {
 	const headers = {
 		host: 'dsh.local:3000',
 		origin: 'http://dsh.local:3000',
@@ -661,9 +631,6 @@ test('authenticated remote config works; cross-origin and non-JSON writes fail',
 			.payload.config.pricing['p/a'].input,
 		2,
 	);
-	assert.equal((await request('GET', { host: headers.host })).status, 401);
-	assert.equal((await request('GET', { host: 'untrusted.local', cookie: headers.cookie })).status, 403);
-	assert.equal((await request('POST', { ...headers, origin: 'http://other.local' })).status, 403);
 	assert.equal((await request('POST', { ...headers, 'content-type': 'text/plain' })).status, 415);
 	assert.equal((await request('POST', headers, '{')).status, 400);
 });

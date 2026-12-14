@@ -21,7 +21,6 @@ test('apply registers the config, pricing and overview routes', async () => {
 	const home = mkdtempSync(join(tmpdir(), 'dsh-cost-meter-wiring-'));
 	process.env.DSH_HOME = home;
 	const routes = [];
-	const connection = { requestRejection: () => undefined };
 	const webServer = {
 		register: (route) => {
 			routes.push(route.path);
@@ -36,7 +35,7 @@ test('apply registers the config, pricing and overview routes', async () => {
 		},
 		sessions: { get: () => undefined },
 		on: () => () => {},
-		inject: (services, callback) => callback({ connection, webServer, effect: (fn) => fn() }),
+		inject: (services, callback) => callback({ webServer, effect: (fn) => fn() }),
 	};
 	const ctx = {
 		logger: { warn: () => {} },

@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "费用统计",
-    "description": "DSH 官方风格的会话与轮次费用统计。支持价格同步、自定义模型单价和峰谷计费。"
+    "description": "DSH 官方风格的会话与轮次费用统计。支持价格同步、自定义模型单价和峰谷计费。",
+    "detail": "docs/DETAIL.zh.md"
   }
 }

@@ -10,7 +10,7 @@ const defaultTimers = {
 };
 
 /**
- * Warm the five preset-range caches on a timer so opening the cost page reads
+ * Warm every preset-range cache on a timer so opening the cost page reads
  * the server cache immediately. The timer runs while the web client is mounted.
  * A failed batch is silent: the page keeps the previous cache.
  */
@@ -27,7 +27,7 @@ export function createOverviewPrefetcher(store, options = {}) {
 		timer = null;
 	};
 
-	/** Reload all five preset ranges in parallel; a batch never overlaps itself. */
+	/** Reload every preset range in parallel; a batch never overlaps itself. */
 	const run = () => {
 		if (running) return;
 		running = true;

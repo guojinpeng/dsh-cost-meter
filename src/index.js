@@ -76,8 +76,8 @@ export function apply(ctx) {
 			.then(() => {
 				for (const year of history.years()) holidays.ensure(year).catch(() => {});
 			});
-		queryCtx.inject(['webServer', 'connection'], (webCtx) => {
-			const handler = createConfigHandler(webCtx.connection, history, prices, holidays);
+		queryCtx.inject(['webServer'], (webCtx) => {
+			const handler = createConfigHandler(history, prices, holidays);
 			for (const path of [CONFIG_ROUTE, `${HTTP_BASE}/pricing/sync`]) {
 				webCtx.effect(
 					() => webCtx.webServer.register({ kind: 'exact', path, handler }),
@@ -95,7 +95,6 @@ export function apply(ctx) {
 				}
 			};
 			const overview = createOverviewHandler(
-				webCtx.connection,
 				queryCtx.sessionQuery,
 				holidays,
 				liveStateOf,

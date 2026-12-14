@@ -1,9 +1,12 @@
 {
   "name": "@guojinpeng/dsh-cost-meter",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "type": "module",
   "description": "DSH 会话和每轮费用估算插件，支持 models.dev、OpenRouter 和 DeepInfra 价格同步与自定义模型单价。配置位于 ~/.dsh/guojinpeng/dsh-cost-meter/config.json。",
   "license": "MIT",
+  "engines": {
+    "dsh": ">=0.3.0-rc.1"
+  },
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -32,10 +35,14 @@
   "files": [
     "dist",
     "cordis.patch.yml",
-    "locale"
+    "locale",
+    "docs/DETAIL.md",
+    "docs/DETAIL.zh.md",
+    "docs/preview.en.svg",
+    "docs/preview.zh.svg"
   ],
   "scripts": {
-    "build": "tsup src/index.js src/client.js --format esm --out-dir dist --clean --no-splitting --loader .css=text",
+    "build": "tsup",
     "prepack": "npm run build",
     "pack:release": "npm pack",
     "test": "node --test tests/*.test.js"
@@ -58,13 +65,6 @@
   },
   "dependencies": {
     "zod": "^4.6.7"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/dsh-session-query": ">=0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-connection": ">=0.2.0-rc.2",
-    "@deepseek-ai/dsh-llm": ">=0.2.0-rc.2",
-    "@deepseek-ai/dsh-session-projection": ">=0.2.0-rc.2",
-    "@deepseek-ai/dsh-token-meter": ">=0.2.0-rc.2"
   },
   "devDependencies": {
     "tsup": "^8.5.1",

@@ -8,6 +8,7 @@ import {
 	buildTrend,
 	emptyAccounting,
 	inRange,
+	isRange,
 	mergeTrend,
 	rangeDays,
 	rangeStart,
@@ -57,6 +58,17 @@ test('Beijing dates and range starts ignore the local clock', () => {
 	assert.equal(rangeStart('90', now), '2026-07-22');
 	assert.equal(rangeStart('all', now), null);
 	assert.equal(rangeStart('bogus', now), undefined);
+	// Calendar ranges start on a Monday or the first of the month.
+	const wednesday = Date.parse('2026-10-21T05:00:00Z');
+	assert.equal(rangeStart('week', wednesday), '2026-10-19');
+	assert.equal(rangeStart('month', wednesday), '2026-10-01');
+	// A Sunday still belongs to the week that began on Monday.
+	const sunday = Date.parse('2026-11-01T05:00:00Z');
+	assert.equal(rangeStart('week', sunday), '2026-10-26');
+	assert.equal(rangeStart('month', sunday), '2026-11-01');
+	assert.equal(rangeDays('week'), null);
+	assert.equal(isRange('week'), true);
+	assert.equal(isRange('toString'), false);
 	assert.equal(rangeDays('today'), 1);
 	assert.equal(rangeDays('all'), null);
 	assert.equal(RANGE_DAYS.today, 1);

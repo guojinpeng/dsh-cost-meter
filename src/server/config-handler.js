@@ -60,14 +60,11 @@ async function configPayload(history, holidays, wait = false) {
 }
 
 /** Serve configuration and persist validated JSON writes. */
-export function createConfigHandler(connection, history, prices = createPriceService(), holidays) {
+export function createConfigHandler(history, prices = createPriceService(), holidays) {
 	let writes = Promise.resolve();
 	return async (req, res) => {
-		const rejection = connection.requestRejection(req);
-		if (rejection !== undefined) {
-			respond(res, rejection, { error: rejection === 401 ? 'authentication required' : 'forbidden' });
-			return;
-		}
+		// Admission belongs to the route: WebServer requires an authenticated peer
+		// by default, so an unauthenticated request never reaches this handler.
 		const sync = req.url?.split('?')[0] === `${HTTP_BASE}/pricing/sync`;
 		if (req.method === 'GET' || req.method === 'HEAD') {
 			try {

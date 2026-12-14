@@ -15,9 +15,8 @@ function harness(cache) {
 		listCached: () => [],
 		titleOf: async () => undefined,
 	};
-	const connection = { requestRejection: () => undefined };
 	const sessionQuery = { listSessions: async () => [] };
-	const handler = createOverviewHandler(connection, sessionQuery, undefined, () => undefined, logs, cache);
+	const handler = createOverviewHandler(sessionQuery, undefined, () => undefined, logs, cache);
 	const call = async (url) => {
 		let head = null;
 		let body = '';
@@ -85,7 +84,7 @@ test('a custom range is never cached and an inverted range is rejected', async (
 	const badRange = await call('/overview?days=1');
 	assert.equal(badRange.status, 400);
 });
-test('concurrent forced loads of all five ranges fold the sessions once', async () => {
+test('concurrent forced loads of five ranges fold the sessions once', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'gdcc-handler-'));
 	let folds = 0;
 	const logs = {
@@ -99,9 +98,8 @@ test('concurrent forced loads of all five ranges fold the sessions once', async 
 		listCached: () => [],
 		titleOf: async () => undefined,
 	};
-	const connection = { requestRejection: () => undefined };
 	const sessionQuery = { listSessions: async () => [{ header: { id: 's1' }, persisted: true }] };
-	const handler = createOverviewHandler(connection, sessionQuery, undefined, () => undefined, logs, createOverviewCache(dir));
+	const handler = createOverviewHandler(sessionQuery, undefined, () => undefined, logs, createOverviewCache(dir));
 	const call = async (url) => {
 		let head = null;
 		let body = '';
@@ -134,9 +132,8 @@ test('a persisted session is counted from the shared cost state', async () => {
 		listCached: () => [],
 		titleOf: async () => undefined,
 	};
-	const connection = { requestRejection: () => undefined };
 	const sessionQuery = { listSessions: async () => [{ header: { id: 's1', createdAt: day }, persisted: true }] };
-	const handler = createOverviewHandler(connection, sessionQuery, undefined, () => undefined, logs, createOverviewCache(dir));
+	const handler = createOverviewHandler(sessionQuery, undefined, () => undefined, logs, createOverviewCache(dir));
 	const call = async (url) => {
 		let head = null;
 		let body = '';
@@ -170,9 +167,8 @@ test('a deleted session keeps counting from its cached state', async () => {
 		listCached: () => [{ id: 'gone', states: { cost: state }, title: '旧会话' }],
 		titleOf: async () => undefined,
 	};
-	const connection = { requestRejection: () => undefined };
 	const sessionQuery = { listSessions: async () => [] };
-	const handler = createOverviewHandler(connection, sessionQuery, undefined, () => undefined, logs, createOverviewCache(dir));
+	const handler = createOverviewHandler(sessionQuery, undefined, () => undefined, logs, createOverviewCache(dir));
 	const call = async (url) => {
 		let head = null;
 		let body = '';

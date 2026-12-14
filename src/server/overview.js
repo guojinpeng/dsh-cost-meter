@@ -3,12 +3,12 @@ import { configStamp, readConfig } from './config-store.js';
 import { createCostUsageProjection } from './projection.js';
 import { createSessionLogs } from './session-log.js';
 import {
-	RANGE_DAYS,
 	addRangeState,
 	buildTimeOfDay,
 	buildTrend,
 	emptyAccounting,
 	inRange,
+	isRange,
 	mergeTrend,
 	rangeBounds,
 	routeRows,
@@ -224,9 +224,9 @@ async function ensureCalendars(holidays, entries, bounds) {
 }
 
 /** Serve the aggregated cost overview of every session. */
-export function createOverviewHandler(connection, sessionQuery, holidays, liveStateOf, sessionLogs, overviewCache) {
+export function createOverviewHandler(sessionQuery, holidays, liveStateOf, sessionLogs, overviewCache) {
 	const cache = new Map();
-	// The prefetcher sends five forced loads together; they share one fold pass.
+	// The prefetcher sends every preset range at once; they share one fold pass.
 	let loading = null;
 	const logs =
 		sessionLogs ??
@@ -235,11 +235,8 @@ export function createOverviewHandler(connection, sessionQuery, holidays, liveSt
 			onError: () => {},
 		});
 	return async (req, res) => {
-		const rejection = connection.requestRejection(req);
-		if (rejection !== undefined) {
-			respond(res, rejection, { error: rejection === 401 ? 'authentication required' : 'forbidden' });
-			return;
-		}
+		// Admission belongs to the route: WebServer requires an authenticated peer
+		// by default, so an unauthenticated request never reaches this handler.
 		if (req.method !== 'GET' && req.method !== 'HEAD') {
 			respond(res, 405, { error: 'method not allowed' });
 			return;
@@ -267,7 +264,7 @@ export function createOverviewHandler(connection, sessionQuery, holidays, liveSt
 			return;
 		}
 		// A custom range needs both dates; a named range must be an own property.
-		if (range === 'custom' ? !isDate(start) || !isDate(end) : !Object.hasOwn(RANGE_DAYS, range)) {
+		if (range === 'custom' ? !isDate(start) || !isDate(end) : !isRange(range)) {
 			respond(res, 400, { error: 'unsupported range' });
 			return;
 		}
